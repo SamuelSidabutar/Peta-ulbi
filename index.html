@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GIS Explorer | ULBI Bandung</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root { --bg:#121316; --panel:#1b1d22; --panel-2:#23262d; --border:#2f333d; --text:#f3f4f6; --muted:#9ca3af; --route:#38bdf8; --building:#f59e0b; --point:#10b981; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+    header { height:60px; padding:0 20px; background:var(--panel); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .badge { width:36px; height:36px; border-radius:8px; background:#2563eb; display:grid; place-items:center; font-weight:700; }
+    .brand small { display:block; font-size:11px; letter-spacing:.08em; color:var(--muted); }
+    .brand h1 { font-size:16px; }
+    .student { font-size:13px; color:var(--muted); }
+    .workspace { flex:1; display:grid; grid-template-columns:340px 1fr; min-height:0; }
+    aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+    aside small { color:var(--muted); letter-spacing:.08em; text-transform:uppercase; font-size:11px; }
+    aside h2 { font-size:18px; margin-top:2px; }
+    aside p { font-size:12px; color:var(--muted); line-height:1.45; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .stat-card { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center; }
+    .stat-card strong { display:block; font-size:18px; margin-top:2px; }
+    .stat-card span { font-size:11px; color:var(--muted); }
+    .layer-box, .list-box { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+    .toggle-row { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; }
+    .toggle-row strong { display:block; font-size:13px; }
+    .toggle-row span { color:var(--muted); }
+    input[type="checkbox"] { width:38px; height:20px; accent-color:#22c55e; cursor:pointer; }
+    input[type="text"], select { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-size:12px; outline:none; }
+    .btn-row { display:flex; gap:8px; flex-wrap:wrap; }
+    button { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; cursor:pointer; font-size:12px; }
+    button.primary { background:#2563eb; border-color:#3b82f6; flex:1; }
+    .building-list { display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto; }
+    .b-item { text-align:left; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; }
+    .b-item strong { font-size:12px; }
+    .b-item span { font-size:11px; color:var(--muted); }
+    .map-wrap { position:relative; height:100%; }
+    #map { width:100%; height:100%; background:#0f1115; }
+    .map-toolbar { position:absolute; top:14px; left:56px; right:14px; z-index:500; display:flex; justify-content:space-between; align-items:center; pointer-events:none; gap:8px; flex-wrap:wrap; }
+    .toolbar-right { display:flex; gap:8px; pointer-events:auto; align-items:center; }
+    .pill { pointer-events:auto; background:rgba(27,29,34,.92); border:1px solid var(--border); padding:8px 14px; border-radius:999px; font-size:12px; }
+    .building-label { background:rgba(18,19,22,.88); color:#fde68a; border:1px solid rgba(245,158,11,.55); border-radius:6px; padding:1px 6px; font-size:11px; white-space:nowrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="badge">SS</div><div><small>Spatial Data Explorer</small><h1>ULBI Bandung • Jl. Sariasih No. 54</h1></div></div>
+    <div class="student">Samuel Sidabutar (714240064)</div>
+  </header>
+  <div class="workspace">
+    <aside>
+      <div><small>Dashboard</small><h2>Gedung & Infrastruktur</h2><p>Gunakan <code>http://127.0.0.1:5500</code> agar GeoJSON termuat penuh.</p></div>
+      <div class="stats">
+        <div class="stat-card"><span>Garis / Jalur</span><strong id="count-routes">0</strong></div>
+        <div class="stat-card"><span>Gedung</span><strong id="count-buildings">0</strong></div>
+        <div class="stat-card"><span>Titik</span><strong id="count-points">0</strong></div>
+      </div>
+      <div class="layer-box">
+        <small>Layer & Sumber Data</small>
+        <label class="toggle-row"><div><strong>Garis & Jalur</strong><span>Untitled.geojson • LineString</span></div><input type="checkbox" id="toggle-routes" checked /></label>
+        <label class="toggle-row"><div><strong>Gedung & Area</strong><span>Untitled.geojson • Polygon</span></div><input type="checkbox" id="toggle-buildings" checked /></label>
+        <label class="toggle-row"><div><strong>Titik Lokasi</strong><span>Untitled.geojson • Point</span></div><input type="checkbox" id="toggle-points" checked /></label>
+        <div class="btn-row">
+          <button class="primary" id="btn-local">Muat Ulang Data</button>
+          <button id="btn-export">Export</button>
+        </div>
+        <span id="status-msg" style="font-size:11px;color:var(--muted);">Memuat...</span>
+        <span style="font-size:11px;color:var(--muted);line-height:1.4;">Geometri dan atribut mengikuti Untitled.geojson sebagai data acuan.</span>
+      </div>
+      <div class="list-box">
+        <small>Daftar Gedung Terdeteksi</small>
+        <input type="text" id="search-building" placeholder="Cari nama / kode gedung..." />
+        <div class="building-list" id="building-list"></div>
+      </div>
+    </aside>
+    <div class="map-wrap">
+      <div class="map-toolbar">
+        <div class="pill">GeoJSON Kampus • ULBI</div>
+        <div class="toolbar-right">
+          <select id="basemap-select" style="width:auto;">
+            <option value="dark" selected>Citra Satelit (Esri)</option>
+            <option value="light">Peta Jalan (Esri)</option>
+            <option value="osm">OSM (Bila Tidak 403)</option>
+          </select>
+          <button id="reset-btn">Reset Tampilan</button>
+        </div>
+      </div>
+      <div id="map"></div>
+    </div>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const CENTER = [-6.8735765, 107.575998];
+    const map = L.map("map").setView(CENTER, 18);
+    const BASEMAPS = {
+      dark: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom:20, attribution:"Tiles &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community" }),
+      light: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom:20, attribution:"Tiles &copy; Esri, HERE, Garmin, Intermap, increment P Corp., and the GIS User Community" }),
+      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:20, attribution:"&copy; OSM" })
+    };
+    let activeBase = BASEMAPS.dark.addTo(map);
+    let routeLayer, buildingLayer, pointLayer, campusBounds, currentBuildings = { type:"FeatureCollection", features:[] };
+    const bindPopup = (f,l) => {
+      const content = document.createElement("div");
+      for (const [key,value] of Object.entries(f.properties||{})) {
+        const label = document.createElement("strong");
+        label.textContent = `${key}: `;
+        content.append(label, document.createTextNode(String(value)));
+        content.appendChild(document.createElement("br"));
+      }
+      if (!content.childNodes.length) content.textContent = "Fitur";
+      l.bindPopup(content);
+    };
+    function renderBuildingList(fc, q="") {
+      const box = document.getElementById("building-list"), s = q.trim().toLowerCase(); box.innerHTML = "";
+      (fc.features||[]).filter(f => !s || Object.entries(f.properties||{}).map(([key,value])=>`${key} ${value}`).join(" ").toLowerCase().includes(s)).forEach((f,i) => {
+        const p=f.properties||{}, btn=document.createElement("button"); btn.className="b-item";
+        const name=document.createElement("strong"), detail=document.createElement("span");
+        const [label,value]=Object.entries(p)[0]||[];
+        name.textContent=p.name||p.code||label||`Gedung #${i+1}`; detail.textContent=p.building||p.category||value||"polygon";
+        btn.append(name,detail);
+        btn.onclick=()=>{ map.fitBounds(L.geoJSON(f).getBounds().pad(0.6)); buildingLayer?.eachLayer(l=>{ if(l.feature===f) l.openPopup(); }); };
+        box.appendChild(btn);
+      });
+      document.getElementById("count-buildings").textContent = (fc.features||[]).length;
+    }
+    function syncTooltips() {
+      const perm = map.getZoom() >= 19;
+      buildingLayer?.eachLayer(l => { const p=l.feature?.properties||{}, n=p.name||p.code||Object.keys(p)[0]; if(!n) return; l.unbindTooltip(); l.bindTooltip(n,{permanent:perm,direction:"center",className:"building-label"}); });
+    }
+    function drawBuildings(fc) {
+      currentBuildings = fc; if (buildingLayer) map.removeLayer(buildingLayer);
+      buildingLayer = L.geoJSON(fc,{style:{color:"#f59e0b",weight:2,fillOpacity:.32},onEachFeature:(f,l)=>bindPopup(f,l)});
+      syncTooltips(); if (document.getElementById("toggle-buildings").checked) buildingLayer.addTo(map);
+      renderBuildingList(fc, document.getElementById("search-building").value);
+    }
+    async function loadLocal() {
+      const st=document.getElementById("status-msg"), paths=["./data/routes.geojson","./data/buildings.geojson","./data/points.geojson"];
+      st.textContent="Memuat data acuan...";
+      try {
+        if(location.protocol==="file:") throw new Error("Buka melalui http://127.0.0.1:5500 agar GeoJSON dapat dimuat.");
+        const responses=await Promise.all(paths.map(path=>fetch(path,{cache:"no-store"})));
+        const failed=responses.findIndex(response=>!response.ok);
+        if(failed!==-1) throw new Error(`${paths[failed]} gagal dimuat (HTTP ${responses[failed].status}).`);
+        const [routes,buildings,points]=await Promise.all(responses.map(response=>response.json()));
+        for(const [index,fc] of [routes,buildings,points].entries()) {
+          if(fc.type!=="FeatureCollection"||!Array.isArray(fc.features)) throw new Error(`${paths[index]} bukan FeatureCollection yang valid.`);
+        }
+        if(routeLayer) map.removeLayer(routeLayer); if(pointLayer) map.removeLayer(pointLayer);
+        routeLayer=L.geoJSON(routes,{style:{color:"#38bdf8",weight:4},onEachFeature:bindPopup}).addTo(map);
+        pointLayer=L.geoJSON(points,{pointToLayer:(f,ll)=>L.circleMarker(ll,{radius:7,fillColor:"#10b981",color:"#fff",weight:2,fillOpacity:1}),onEachFeature:bindPopup}).addTo(map);
+        document.getElementById("count-routes").textContent=routes.features.length;
+        document.getElementById("count-points").textContent=points.features.length;
+        drawBuildings(buildings);
+        st.textContent="Sumber: Untitled.geojson (dipisah menurut tipe geometri)";
+        const grp=L.featureGroup([routeLayer,buildingLayer,pointLayer]);
+        if(grp.getLayers().some(l=>l.getLayers?.().length>0)) {
+          campusBounds=grp.getBounds();
+          map.fitBounds(campusBounds.pad(0.2));
+        }
+      } catch(error) {
+        st.textContent=`Gagal memuat data acuan: ${error.message}`;
+        console.error("Gagal memuat layer kampus ULBI.",error);
+      }
+    }
+    document.getElementById("basemap-select").addEventListener("change",e=>{ map.removeLayer(activeBase); activeBase=(BASEMAPS[e.target.value]||BASEMAPS.dark).addTo(map); });
+    document.getElementById("search-building").addEventListener("input",e=>renderBuildingList(currentBuildings,e.target.value));
+    document.getElementById("btn-local").addEventListener("click",loadLocal);
+    document.getElementById("btn-export").addEventListener("click",()=>{ const b=new Blob([JSON.stringify(currentBuildings,null,2)],{type:"application/geo+json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download="buildings-ulbi.geojson"; a.click(); URL.revokeObjectURL(a.href); });
+    document.getElementById("reset-btn").addEventListener("click",()=>campusBounds?map.fitBounds(campusBounds.pad(0.2)):map.setView(CENTER,18));
+    document.getElementById("toggle-routes").addEventListener("change",e=>e.target.checked?map.addLayer(routeLayer):map.removeLayer(routeLayer));
+    document.getElementById("toggle-buildings").addEventListener("change",e=>e.target.checked?map.addLayer(buildingLayer):map.removeLayer(buildingLayer));
+    document.getElementById("toggle-points").addEventListener("change",e=>e.target.checked?map.addLayer(pointLayer):map.removeLayer(pointLayer));
+    map.on("zoomend",syncTooltips);
+    loadLocal();
+  </script>
+</body>
+</html>
